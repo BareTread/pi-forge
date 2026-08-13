@@ -8,8 +8,8 @@ The package manifest uses npm-hosted asset URLs, plus an image fallback:
 ```json
 {
   "pi": {
-    "video": "https://unpkg.com/@baretread/pi-forge@0.4.1/assets/preview.mp4",
-    "image": "https://unpkg.com/@baretread/pi-forge@0.4.1/assets/preview.png"
+    "video": "https://unpkg.com/@baretread/pi-forge@0.7.0/assets/preview.mp4",
+    "image": "https://unpkg.com/@baretread/pi-forge@0.7.0/assets/preview.png"
   }
 }
 ```

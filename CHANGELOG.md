@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Match the ember colour depth to Pi's `Theme.getColorMode()` so the header and the theme never disagree (foot/kitty/alacritty over SSH, Windows Terminal, JetBrains).
+- Gate atmosphere on the *resolved* theme name (`ctx.ui.theme.name`), not a settings-file string compare. `light/forge`, `--theme forge`, and runtime switches now work. `/forge-atmosphere` always registers.
+- Repair the 256-colour ember ramp. Step 2 (deep copper) mapped to the same gray as step 0; steps 3/4 landed on salmon. New table: `[237, 240, 52, 130, 166, 215, 223]`.
+- Add missing theme keys `thinkingMax` (`whiteHot`) and `scrollbarThumb` (`dimmer`).
+- Lift `thinkingLow` (`wheatDeep` `#715b34` → `#87703f`, 2.88:1 → 3.91:1) and warm `borderMuted` (`#1a1e22` → `#2c2724`).
+- Refresh the terminal title on `session_info_changed`. Strip control characters from session name / cwd before they go into the OSC title.
+- Check only the last assistant `stopReason` for the error-hiss (retries no longer replay a previous abort).
+- Move type imports and `peerDependencies` to `@earendil-works/pi-coding-agent` + `@earendil-works/pi-agent-core`. Theme `$schema` follows.
+
 ## 0.6.0
 
 - Scale the heat-track ember ramp ceiling and cool rate with the session's thinking level (via `thinking_level_select` / `getThinkingLevel`).

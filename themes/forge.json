@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/badlogic/pi-mono/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
+  "$schema": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
   "name": "forge",
   "vars": {
     "bgChrome": "#0b0b0c",
@@ -12,7 +12,7 @@
     "bgSelected": "#3a2617",
 
     "border": "#282117",
-    "borderMuted": "#1a1e22",
+    "borderMuted": "#2c2724",
     "borderAccent": "#a0603a",
 
     "bodyText": "#c3bbb0",
@@ -30,7 +30,7 @@
 
     "wheat": "#d3bf92",
     "wheatAged": "#ac9972",
-    "wheatDeep": "#715b34",
+    "wheatDeep": "#87703f",
 
     "steel": "#95a7ba",
     "steelText": "#b2bec8",
@@ -55,6 +55,7 @@
     "thinkingText": "muted",
 
     "selectedBg": "bgSelected",
+    "scrollbarThumb": "dimmer",
     "userMessageBg": "bgUser",
     "userMessageText": "wheat",
     "customMessageBg": "bgCustom",
@@ -98,6 +99,7 @@
     "thinkingMedium": "wheatAged",
     "thinkingHigh": "copperCore",
     "thinkingXhigh": "copperHot",
+    "thinkingMax": "whiteHot",
 
     "success": "oxide",
     "error": "hotIron",

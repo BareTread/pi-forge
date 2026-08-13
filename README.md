@@ -11,8 +11,8 @@ One temperature system — cold iron → graphite → copper → white-hot — d
 - `forge` theme: graphite shell, copper heat, wheat text, cool steel contrast.
 - Ignition header: the π maker's-mark heats from cold graphite to a white-hot strike on session start, then settles into its resting gradient beneath the `heat · hammer · hold` tagline (~1.2s, then the timer stops — zero idle cost).
 - Heat line: a stepped copper hairline under the wordmark, hot at the left and cooling to the right.
-- Asymmetric working ember: 4 fast frames up to white-hot, 7 slow frames cooling through copper into steel, 3 cold rest beats.
-- Forging vocabulary: the working message walks a real forging sequence one stage per turn — `heating the stock…` → `drawing out…` → `upsetting…` → … → `quenching…`.
+- Asymmetric working ember: 5 frames up to white-hot, 7 frames cooling through copper into steel, 2 cold rest beats (14 frames total).
+- Forging vocabulary: the working message walks a real forging sequence one stage per turn — `kindling…` → `stoking the forge…` → `bringing to heat…` → `striking…` → `drawing out…` → `hammering…` → `shaping…` → `planishing…` → `honing…` → `burnishing…` → `quenching…`.
 - Terminal title pulse: fixed `⚒` anchor with an animating spark — strike → ember → cool — then a two-beat quench settle on agent end.
 - Collapsed thinking label: `tempering…`.
 - `/forge-atmosphere [on|off]` command (`on` re-runs the ignition).
@@ -60,7 +60,7 @@ Select the theme in Pi:
 /reload
 ```
 
-The atmosphere extension is intentionally dormant unless the active theme is `forge`.
+The atmosphere is dormant unless the *resolved* theme name is `forge`. That includes `light/forge` (auto dark) and `--theme forge`. `/forge-atmosphere` always exists; with a non-forge theme it reports `on (dormant)`.
 
 ## Commands
 
@@ -92,8 +92,8 @@ Pi packages load resources from `package.json` under the `pi` key. This package 
   "pi": {
     "extensions": ["./extensions"],
     "themes": ["./themes"],
-    "video": "https://unpkg.com/@baretread/pi-forge@0.4.1/assets/preview.mp4",
-    "image": "https://unpkg.com/@baretread/pi-forge@0.4.1/assets/preview.png"
+    "video": "https://unpkg.com/@baretread/pi-forge@0.7.0/assets/preview.mp4",
+    "image": "https://unpkg.com/@baretread/pi-forge@0.7.0/assets/preview.png"
   }
 }
 ```

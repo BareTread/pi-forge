@@ -13,17 +13,15 @@
  * → quench.
  */
 
-import { readFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import type { ThinkingLevel } from "@mariozechner/pi-agent-core";
+import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type {
 	AgentEndEvent,
 	ExtensionAPI,
 	ExtensionContext,
 	Theme,
 	WorkingIndicatorOptions,
-} from "@mariozechner/pi-coding-agent";
+} from "@earendil-works/pi-coding-agent";
 
 const ACTIVE_THEME = "forge";
 const HIDDEN_THINKING_LABEL = "tempering…";
@@ -58,19 +56,44 @@ const EMBER_RGB = [
 	[240, 151, 95], // 5 hot copper
 	[255, 220, 174], // 6 white-hot
 ] as const;
-const EMBER_256 = [237, 239, 237, 131, 167, 209, 223] as const;
+// Nearest xterm-256 entries by CIELAB distance, hand-corrected so every step
+// stays distinct (the 0.6.0 table mapped deep copper onto cold iron's gray)
+// and the copper steps stay orange rather than the 131/167 salmons.
+const EMBER_256 = [237, 240, 52, 130, 166, 215, 223] as const;
 
-function hasTruecolor(): boolean {
+type ColorMode = "truecolor" | "256color";
+
+function envColorMode(): ColorMode {
 	const colorTerm = process.env.COLORTERM?.toLowerCase();
-	if (colorTerm === "truecolor" || colorTerm === "24bit") return true;
-	return /(?:direct|truecolor|24bit|kitty|wezterm|alacritty|ghostty|foot)/i.test(process.env.TERM ?? "");
+	if (colorTerm === "truecolor" || colorTerm === "24bit") return "truecolor";
+	return /(?:direct|truecolor|24bit|kitty|wezterm|alacritty|ghostty|foot)/i.test(process.env.TERM ?? "")
+		? "truecolor"
+		: "256color";
 }
 
-const TRUECOLOR = hasTruecolor();
-const EMBER = EMBER_RGB.map(([r, g, b], index) =>
-	TRUECOLOR ? `\x1b[38;2;${r};${g};${b}m` : `\x1b[38;5;${EMBER_256[index]}m`,
-);
-const STEEL_DIM = TRUECOLOR ? "\x1b[38;2;90;110;128m" : "\x1b[38;5;60m";
+// Seed from the environment so frames built before session_start still have a
+// colour. session_start / the header factory overwrite this with Pi's verdict
+// (`Theme.getColorMode()`), so the ember and the theme never disagree.
+let colorMode: ColorMode = envColorMode();
+
+function syncColorMode(theme?: Theme): void {
+	const mode =
+		theme && typeof (theme as { getColorMode?: () => string }).getColorMode === "function"
+			? (theme as { getColorMode: () => string }).getColorMode()
+			: undefined;
+	if (mode === "truecolor" || mode === "256color") colorMode = mode;
+}
+
+function emberSeq(): string[] {
+	return EMBER_RGB.map(([r, g, b], index) =>
+		colorMode === "truecolor" ? `\x1b[38;2;${r};${g};${b}m` : `\x1b[38;5;${EMBER_256[index]}m`,
+	);
+}
+
+function steelDim(): string {
+	return colorMode === "truecolor" ? "\x1b[38;2;90;110;128m" : "\x1b[38;5;60m";
+}
+
 const RESET = "\x1b[39m";
 
 function color(text: string, ansi: string): string {
@@ -78,8 +101,9 @@ function color(text: string, ansi: string): string {
 }
 
 function ember(temp: number, text: string): string {
-	const clamped = Math.max(0, Math.min(EMBER.length - 1, Math.round(temp)));
-	return color(text, EMBER[clamped]);
+	const seq = emberSeq();
+	const clamped = Math.max(0, Math.min(seq.length - 1, Math.round(temp)));
+	return color(text, seq[clamped]);
 }
 
 // ─── Working ember ──────────────────────────────────────────────────────────
@@ -100,11 +124,11 @@ const HEAT_PROFILES = {
 type HeatProfile = (typeof HEAT_PROFILES)[keyof typeof HEAT_PROFILES];
 
 function heatProfile(level: ThinkingLevel): HeatProfile {
-	return HEAT_PROFILES[level];
+	return HEAT_PROFILES[level as keyof typeof HEAT_PROFILES] ?? HEAT_PROFILES.medium;
 }
 
 function scaledTemp(sourceTemp: number, profile: HeatProfile): number {
-	return Math.round((sourceTemp * profile.ceiling) / (EMBER.length - 1));
+	return Math.round((sourceTemp * profile.ceiling) / (EMBER_RGB.length - 1));
 }
 
 function heatGlyph(sourceTemp: number, profile: HeatProfile): string {
@@ -118,7 +142,7 @@ function workingIndicator(level: ThinkingLevel): WorkingIndicatorOptions {
 	return {
 		frames: HEAT_CURVE.map((temp) => {
 			const glyph = heatGlyph(temp, profile);
-			return profile.ceiling === 0 ? color(glyph, STEEL_DIM) : ember(scaledTemp(temp, profile), glyph);
+			return profile.ceiling === 0 ? color(glyph, steelDim()) : ember(scaledTemp(temp, profile), glyph);
 		}),
 		intervalMs: profile.intervalMs,
 	};
@@ -140,35 +164,6 @@ const ERROR_HISS_INTERVAL_MS = 120;
 const IGNITION = [-5, -4, -3, -2, -1, 1, 0] as const;
 const IGNITION_INTERVAL_MS = 170;
 
-function settingsPaths(cwd: string): string[] {
-	const projectPaths: string[] = [];
-	let current = path.resolve(cwd);
-
-	while (true) {
-		projectPaths.push(path.join(current, ".pi", "settings.json"));
-		const parent = path.dirname(current);
-		if (parent === current) break;
-		current = parent;
-	}
-
-	return [path.join(os.homedir(), ".pi", "agent", "settings.json"), ...projectPaths.reverse()];
-}
-
-function getActiveTheme(cwd = process.cwd()): string | null {
-	let activeTheme: string | null = null;
-
-	for (const settingsPath of settingsPaths(cwd)) {
-		try {
-			const settings = JSON.parse(readFileSync(settingsPath, "utf-8"));
-			if (typeof settings.theme === "string") activeTheme = settings.theme;
-		} catch {
-			// Missing or unreadable settings files are expected.
-		}
-	}
-
-	return activeTheme;
-}
-
 function cwdName(ctx?: ExtensionContext): string {
 	const cwd = ctx?.cwd || process.cwd();
 	return path.basename(cwd) || cwd;
@@ -179,16 +174,23 @@ function sessionName(pi: ExtensionAPI): string | null {
 	return name && name.trim() ? name.trim() : null;
 }
 
+/** Strip control characters that would terminate or corrupt an OSC title. */
+function sanitizeTitle(text: string): string {
+	return text.replace(/[\x00-\x1f\x7f]/g, "").trim();
+}
+
 function forgeTitle(pi: ExtensionAPI, ctx?: ExtensionContext): string {
 	const name = sessionName(pi);
-	const cwd = cwdName(ctx);
-	return name ? `π · forge · ${name} · ${cwd}` : `π · forge · ${cwd}`;
+	const cwd = sanitizeTitle(cwdName(ctx));
+	const session = name ? sanitizeTitle(name) : "";
+	return session ? `π · forge · ${session} · ${cwd}` : `π · forge · ${cwd}`;
 }
 
 function vanillaTitle(pi: ExtensionAPI, ctx?: ExtensionContext): string {
 	const name = sessionName(pi);
-	const cwd = cwdName(ctx);
-	return name ? `π - ${name} - ${cwd}` : `π - ${cwd}`;
+	const cwd = sanitizeTitle(cwdName(ctx));
+	const session = name ? sanitizeTitle(name) : "";
+	return session ? `π - ${session} - ${cwd}` : `π - ${cwd}`;
 }
 
 function shortModel(ctx: ExtensionContext): string {
@@ -197,6 +199,15 @@ function shortModel(ctx: ExtensionContext): string {
 
 function row(theme: Theme, label: string, value: string, valueColor: "accent" | "text" | "warning"): string {
 	return `   ${theme.fg("dim", label.padEnd(7))} ${theme.fg(valueColor, value)}`;
+}
+
+function resolvedThemeName(ctx?: ExtensionContext): string | undefined {
+	const name = ctx?.hasUI ? ctx.ui.theme?.name : undefined;
+	return typeof name === "string" && name.trim() ? name.trim() : undefined;
+}
+
+function forgeThemeActive(ctx?: ExtensionContext): boolean {
+	return resolvedThemeName(ctx) === ACTIVE_THEME;
 }
 
 // ─── Header ─────────────────────────────────────────────────────────────────
@@ -287,15 +298,17 @@ function supports(target: object, key: string): boolean {
 }
 
 function agentAborted(messages: AgentEndEvent["messages"]): boolean {
-	return messages.some(
-		(message) => message.role === "assistant" && (message.stopReason === "error" || message.stopReason === "aborted"),
-	);
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i];
+		if (message.role === "assistant") {
+			return message.stopReason === "error" || message.stopReason === "aborted";
+		}
+	}
+	return false;
 }
 
 export default function (pi: ExtensionAPI) {
-	if (getActiveTheme() !== ACTIVE_THEME) return;
-
-	let enabled = true;
+	let wanted = true;
 	let ignitionTimer: ReturnType<typeof setInterval> | undefined;
 	let ignitionStep = IGNITION.length - 1;
 	let ignitionHost: RenderHost | undefined;
@@ -303,6 +316,10 @@ export default function (pi: ExtensionAPI) {
 	let titleFrame = 0;
 	let forgeStage = 0;
 	let lastContext: ExtensionContext | undefined;
+
+	function live(ctx?: ExtensionContext): boolean {
+		return wanted && forgeThemeActive(ctx);
+	}
 
 	function stopIgnition(settle = false): void {
 		if (ignitionTimer !== undefined) {
@@ -318,6 +335,7 @@ export default function (pi: ExtensionAPI) {
 
 	function ignitionHeaderFactory(ctx: ExtensionContext) {
 		return (tui: RenderHost, theme: Theme) => {
+			syncColorMode(theme);
 			stopIgnition();
 			ignitionStep = 0;
 			ignitionHost = tui;
@@ -353,8 +371,8 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	function startTitleSpinner(ctx: ExtensionContext): void {
-		stopTitleSpinner(ctx, enabled ? forgeTitle(pi, ctx) : vanillaTitle(pi, ctx));
-		if (!enabled || !ctx.hasUI || !supports(ctx.ui, "setTitle")) return;
+		stopTitleSpinner(ctx, live(ctx) ? forgeTitle(pi, ctx) : vanillaTitle(pi, ctx));
+		if (!live(ctx) || !ctx.hasUI || !supports(ctx.ui, "setTitle")) return;
 		lastContext = ctx;
 		const profile = heatProfile(pi.getThinkingLevel());
 		const frames = titleFrames(profile);
@@ -372,7 +390,7 @@ export default function (pi: ExtensionAPI) {
 		intervalMs: number,
 		restFrame?: string,
 	): void {
-		const canPlay = enabled && ctx.hasUI && supports(ctx.ui, "setTitle");
+		const canPlay = live(ctx) && ctx.hasUI && supports(ctx.ui, "setTitle");
 		stopTitleSpinner(ctx, canPlay ? `${frames[0]} ${forgeTitle(pi, ctx)}` : undefined);
 		if (!canPlay) return;
 		lastContext = ctx;
@@ -402,15 +420,17 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	function applyWorkingIndicator(ctx: ExtensionContext, level = pi.getThinkingLevel()): void {
-		if (enabled && ctx.hasUI && supports(ctx.ui, "setWorkingIndicator")) {
+		if (live(ctx) && ctx.hasUI && supports(ctx.ui, "setWorkingIndicator")) {
 			ctx.ui.setWorkingIndicator(workingIndicator(level));
 		}
 	}
 
 	function applyOn(ctx: ExtensionContext): void {
-		enabled = true;
+		wanted = true;
 		lastContext = ctx;
 		if (!ctx.hasUI) return;
+		syncColorMode(ctx.ui.theme);
+		if (!forgeThemeActive(ctx)) return;
 
 		if (supports(ctx.ui, "setHeader")) {
 			ctx.ui.setHeader(ignitionHeaderFactory(ctx));
@@ -424,8 +444,7 @@ export default function (pi: ExtensionAPI) {
 		}
 	}
 
-	function applyOff(ctx?: ExtensionContext): void {
-		enabled = false;
+	function stripChrome(ctx?: ExtensionContext): void {
 		stopIgnition();
 		const activeCtx = ctx || lastContext;
 		stopTitleSpinner(activeCtx, activeCtx ? vanillaTitle(pi, activeCtx) : undefined);
@@ -448,15 +467,27 @@ export default function (pi: ExtensionAPI) {
 		}
 	}
 
+	function applyOff(ctx?: ExtensionContext): void {
+		wanted = false;
+		stripChrome(ctx);
+	}
+
 	pi.on("session_start", async (_event, ctx) => {
-		if (enabled) applyOn(ctx);
+		if (wanted) applyOn(ctx);
+		else applyOff(ctx);
+	});
+
+	pi.on("session_info_changed", async (_event, ctx) => {
+		if (!live(ctx) || !ctx.hasUI || !supports(ctx.ui, "setTitle")) return;
+		if (titleTimer !== undefined) return;
+		ctx.ui.setTitle(forgeTitle(pi, ctx));
 	});
 
 	pi.on("agent_start", async (_event, ctx) => {
 		stopIgnition(true);
 		applyWorkingIndicator(ctx);
 		startTitleSpinner(ctx);
-		if (enabled && ctx.hasUI && supports(ctx.ui, "setWorkingMessage")) {
+		if (live(ctx) && ctx.hasUI && supports(ctx.ui, "setWorkingMessage")) {
 			ctx.ui.setWorkingMessage(FORGE_STAGES[forgeStage % FORGE_STAGES.length]);
 			forgeStage++;
 		}
@@ -464,17 +495,19 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("thinking_level_select", async (event, ctx) => {
 		applyWorkingIndicator(ctx, event.level);
-		if (enabled && !ctx.isIdle()) startTitleSpinner(ctx);
+		if (live(ctx) && !ctx.isIdle()) startTitleSpinner(ctx);
 	});
 
 	pi.on("agent_end", async (event, ctx) => {
-		if (!enabled) return;
+		if (!live(ctx)) return;
 		if (agentAborted(event.messages)) playErrorHiss(ctx);
 		else playTitleQuench(ctx);
 	});
 
 	pi.on("session_shutdown", async (_event, ctx) => {
-		applyOff(ctx);
+		// Tear chrome down without flipping the user preference — a new
+		// extension instance is created after shutdown.
+		stripChrome(ctx);
 	});
 
 	pi.registerCommand("forge-atmosphere", {
@@ -483,7 +516,12 @@ export default function (pi: ExtensionAPI) {
 			const arg = args.trim().toLowerCase();
 			if (arg === "on") {
 				applyOn(ctx);
-				if (ctx.hasUI) ctx.ui.notify("forge-atmosphere on", "info");
+				if (ctx.hasUI) {
+					ctx.ui.notify(
+						forgeThemeActive(ctx) ? "forge-atmosphere on" : "forge-atmosphere on (dormant — theme is not forge)",
+						"info",
+					);
+				}
 				return;
 			}
 			if (arg === "off") {
@@ -492,7 +530,11 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 			if (!arg) {
-				if (ctx.hasUI) ctx.ui.notify(`forge-atmosphere: ${enabled ? "on" : "off"}`, "info");
+				if (ctx.hasUI) {
+					const theme = resolvedThemeName(ctx) ?? "unknown";
+					const state = !wanted ? "off" : forgeThemeActive(ctx) ? "on" : "on (dormant)";
+					ctx.ui.notify(`forge-atmosphere: ${state} · theme: ${theme}`, "info");
+				}
 				return;
 			}
 			if (ctx.hasUI) ctx.ui.notify("usage: /forge-atmosphere [on|off]", "error");
