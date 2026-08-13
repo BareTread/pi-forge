@@ -309,6 +309,7 @@ function agentAborted(messages: AgentEndEvent["messages"]): boolean {
 
 export default function (pi: ExtensionAPI) {
 	let wanted = true;
+	let chromeApplied = false;
 	let ignitionTimer: ReturnType<typeof setInterval> | undefined;
 	let ignitionStep = IGNITION.length - 1;
 	let ignitionHost: RenderHost | undefined;
@@ -432,7 +433,7 @@ export default function (pi: ExtensionAPI) {
 		syncColorMode(ctx.ui.theme);
 		if (!forgeThemeActive(ctx)) return;
 
-		if (supports(ctx.ui, "setHeader")) {
+		if (supports(ctx.ui, "setHeader") && !chromeApplied) {
 			ctx.ui.setHeader(ignitionHeaderFactory(ctx));
 		}
 		applyWorkingIndicator(ctx);
@@ -442,9 +443,11 @@ export default function (pi: ExtensionAPI) {
 		if (supports(ctx.ui, "setTitle")) {
 			ctx.ui.setTitle(forgeTitle(pi, ctx));
 		}
+		chromeApplied = true;
 	}
 
 	function stripChrome(ctx?: ExtensionContext): void {
+		chromeApplied = false;
 		stopIgnition();
 		const activeCtx = ctx || lastContext;
 		stopTitleSpinner(activeCtx, activeCtx ? vanillaTitle(pi, activeCtx) : undefined);
@@ -484,6 +487,13 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_start", async (_event, ctx) => {
+		// Re-check the resolved theme every turn — there is no theme_select event.
+		if (wanted && forgeThemeActive(ctx)) {
+			if (!chromeApplied) applyOn(ctx);
+			else syncColorMode(ctx.ui.theme);
+		} else if (wanted) {
+			stripChrome(ctx);
+		}
 		stopIgnition(true);
 		applyWorkingIndicator(ctx);
 		startTitleSpinner(ctx);
