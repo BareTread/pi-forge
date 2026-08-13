@@ -58,7 +58,12 @@ const EMBER_RGB = [
 	[240, 151, 95], // 5 hot copper
 	[255, 220, 174], // 6 white-hot
 ] as const;
-const EMBER_256 = [237, 239, 237, 131, 167, 209, 223] as const;
+// Nearest xterm-256 entries by CIELAB distance, hand-corrected for two things
+// the raw nearest-match gets wrong: every step must stay *distinct* (the old
+// table mapped deep copper back onto cold iron's gray, collapsing two of the
+// seven steps), and the copper steps must stay in the orange family rather than
+// falling into the 131/167 salmons, which read as pink next to the theme.
+const EMBER_256 = [237, 240, 52, 130, 166, 215, 223] as const;
 
 function hasTruecolor(): boolean {
 	const colorTerm = process.env.COLORTERM?.toLowerCase();

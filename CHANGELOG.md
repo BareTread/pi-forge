@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Terminal compatibility audit — see [TERMINALS.md](TERMINALS.md) for the full findings.
+
+Fixed:
+
+- **Repair the 256-colour ember ramp.** Step 2 (deep copper) mapped to xterm-256 entry 237 — the exact same gray as step 0 (cold iron) — collapsing two of the seven temperature steps, and steps 3/4 mapped to the 131/167 salmons rather than copper. Step 4 is the theme's `accent`, so the theme's primary colour rendered pink in every 256-colour terminal (Apple Terminal, and any SSH session where `COLORTERM` is stripped). The new table is CIELAB-nearest, hand-corrected for distinctness and hue family.
+- **Add the two theme keys missing against Pi's schema.** `thinkingMax` (now `whiteHot`, matching the `max` heat profile's ceiling) and `scrollbarThumb` (now `dimmer`) were both falling back to Pi's built-in dark theme and rendering off-palette.
+- **Lift `thinkingLow` to a legible contrast.** `wheatDeep` `#715b34` was 2.88:1 on the body background — the only text role below the 3:1 threshold. Now `#87703f` (3.91:1).
+- **Warm and lift `borderMuted`.** `#1a1e22` was 1.11:1 and blue-dominant, the last surface still on the cool axis after 0.4.0 warmed the neutrals; as `mdCodeBlockBorder` it also left fenced code blocks with no visible frame. Now `#2c2724`.
+
+Groundwork (not yet wired into the extension):
+
+- `src/capabilities.ts` — terminal capability detection across colour depth (`truecolor`/`ansi256`/`ansi16`/`none`), Unicode coverage, ambiguous-width policy, motion budget, and title behaviour. Honours `NO_COLOR`, `FORCE_COLOR`, `TERM=dumb`, `CI`, and adds `PI_FORGE_*` overrides.
+- `src/text.ts` — display-width-aware measurement and clipping (replacing `clipAnsi`, which counts string units rather than terminal columns) and `sanitizeTitle` for OSC-safe title text.
+
 ## 0.6.0
 
 - Scale the heat-track ember ramp ceiling and cool rate with the session's thinking level (via `thinking_level_select` / `getThinkingLevel`).
